@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wisata_candi/widgets/profile_info_item.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -10,27 +11,74 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   // TODO 1. Deklarasikan Variable Yang Dibutuhkan
-  bool isSignedIn = true;
-  String fullName = 'Fernando Briliant';
-  String userName = 'fernando';
-  int favoriteCandiCount = 999;
-
-  // TODO 5. Implementasi Fungsi SignIn
-  void signIn() {
-    setState(() {
-      isSignedIn = !isSignedIn;
+  bool _isLoading = true;
+  bool isSignedIn = false;
+  String fullName = '';
+  String userName = '';
+  int favoriteCandiCount = 0;
+  late Color iconColor;
+  
+  @override
+  void initState() {
+    super.initState();
+    
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkLoginStatus();
     });
   }
 
-  // TODO 6. Implementasi Fungsi SignOut
-  void signOut() {
+  void _checkLoginStatus() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    bool _isSignedIn = prefs.getBool('isSignedIn') ?? false;
+
+    if (!mounted) return;
+    
     setState(() {
-      isSignedIn = !isSignedIn;
+      isSignedIn = _isSignedIn;
+      _isLoading = false; 
     });
+
+    if(isSignedIn == false){
+      Navigator.pushReplacementNamed(context, '/signin');
+    } else {
+      setState(() {
+        fullName = prefs.getString('fullname') ?? 'Null';
+        userName = prefs.getString('username') ?? '';
+        favoriteCandiCount = 0;
+        _isLoading = false;
+      });
+    }
+  }
+
+  // TODO 5. Implementasi Fungsi SignIn
+  void signIn() async {
+    Navigator.pushNamed(context, '/signin');
+  }
+
+  // TODO 6. Implementasi Fungsi SignOut
+  void signOut() async{
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    
+    prefs.setBool('isSignedIn', false);
+
+    setState(() {
+      isSignedIn = false;
+      fullName = '';
+      userName = '';
+    });
+
+    Navigator.pushNamed(context, '/signin');
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
     return Scaffold(
       body: Stack(
         children: [
@@ -56,7 +104,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           child: CircleAvatar(
                             radius: 50,
-                            backgroundImage: AssetImage('images/placeholder_image.png')
+                            backgroundImage: AssetImage('images/profile.jpg')
                           )
                         ),
                         if(isSignedIn)
@@ -75,8 +123,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Divider(color: Colors.deepPurple[100]),
                 SizedBox(height: 4),
                 ProfileInfoItem(
-                  icon: Icons.lock, 
-                  label: 'Pengguna', 
+                  icon: Icons.person, 
+                  label: 'Username', 
                   value: userName, 
                   iconColor: Colors.amber
                 ),
@@ -86,7 +134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Divider(color: Colors.deepPurple[100]),
                 SizedBox(height: 4),
                 ProfileInfoItem(
-                  icon: Icons.person, 
+                  icon: Icons.account_circle, 
                   label: 'Nama', 
                   value: fullName, 
                   showEditIcon: isSignedIn,
@@ -103,7 +151,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ProfileInfoItem(
                   icon: Icons.favorite, 
                   label: 'Favorit', 
-                  value: favoriteCandiCount > 0 ? '$favoriteCandiCount' : '', 
+                  value: favoriteCandiCount > 0 ? '$favoriteCandiCount' : '0', 
                   iconColor: Colors.red
                 ),
 
