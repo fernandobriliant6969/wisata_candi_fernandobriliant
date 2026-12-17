@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:encrypt/encrypt.dart' as encrypt;
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -33,21 +34,46 @@ class _SignUpScreenState extends State<SignUpScreen> {
     String username = _usernameController.text;
     String password = _passwordControler.text;
 
-    if(name.isEmpty){
+    if(name.isEmpty && username.isEmpty && password.isEmpty){
       setState(() {
         _errorTextNama = 'Nama pengguna harus di isi.';
+        _errorTextUsername = 'Username harus di isi.';
+        _errorTextPassword = 'Password harus di isi';
       });
       return;
-    } 
+    } else if(name.isEmpty && username.isEmpty && !password.isEmpty){
+      setState(() {
+        _errorTextNama = 'Nama pengguna harus di isi.';
+        _errorTextUsername = 'Username harus di isi.';
+      });
+      return;
+    } else if(!name.isEmpty && username.isEmpty && password.isEmpty){
+      setState(() {
+        _errorTextUsername = 'Username harus di isi.';
+        _errorTextPassword = 'Password harus di isi';
+      });
+      return;
+    } else if(name.isEmpty && !username.isEmpty && password.isEmpty){
+      setState(() {
+        _errorTextNama = 'Nama pengguna harus di isi.';
+        _errorTextPassword = 'Password harus di isi';
+      });
+      return;
+    }
+
+    if(name.isEmpty){
+      setState(() {
+        _errorTextNama = 'Nama harus di isi.';
+      });
+      return;
+    }
 
     if(username.isEmpty){
       setState(() {
         _errorTextUsername = 'Username harus di isi.';
       });
       return;
-    } 
-
-    if(username.contains(RegExp(r'\s'))){
+    } else if(username.contains(RegExp(r'\s'))){
       setState(() {
         _errorTextUsername = 'Username tidak boleh ada spasi.';
       });
@@ -58,46 +84,48 @@ class _SignUpScreenState extends State<SignUpScreen> {
         _errorTextPassword = 'Password harus di isi.';
       });
       return;
-    } 
-
-    if(password.length < 8){ 
+    } else if(password.length < 8){ 
       setState(() {
         _errorTextPassword = 'Panjang password harus minimal 8 karakter.';
       });
       return;
-    }
-
-    if(!password.contains(RegExp(r'[A-Z]')) || !password.contains(RegExp(r'[a-z]'))){ 
+    } else if(!password.contains(RegExp(r'[A-Z]')) || !password.contains(RegExp(r'[a-z]'))){ 
       setState(() {
         _errorTextPassword = 'Password harus mengandung karakter alfabet dan setidak nya 1 huruf besar.';
       });
       return;
-    } 
-
-    if(!password.contains(RegExp(r'[0-9]'))){ 
+    } else if(!password.contains(RegExp(r'[0-9]'))){ 
       setState(() {
         _errorTextPassword = 'Password harus mengandung angka.';
       });
       return;
-    } 
-
-    if(password.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))){ 
+    } else if(password.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))){ 
       setState(() {
         _errorTextPassword = 'Password tidak boleh mangandung simbol karakter.';
       });
       return;
-    } 
-
-    if(password.contains(RegExp(r'\s'))){
+    } else if(password.contains(RegExp(r'\s'))){
       setState(() {
         _errorTextPassword = 'Password tidak boleh ada spasi.';
       });
     }
-  
+
+    // Menyiapkan encrypter untuk mengekripsi data
+    final encrypt.Key key = encrypt.Key.fromLength(32);
+    final iv = encrypt.IV.fromLength(16);
+    final encrypter = encrypt.Encrypter(encrypt.AES(key));
+    
+    // Mengenkripsi data
+    final encryptedFullName = encrypter.encrypt(name, iv: iv);
+    final encryptedUsername = encrypter.encrypt(username, iv: iv);
+    final encryptedPassword = encrypter.encrypt(password, iv: iv);
+
     // Simpan data pengguna di SharedPreferences
-    prefs.setString('fullname', name);
-    prefs.setString('username', username);
-    prefs.setString('password', password);
+    prefs.setString('fullname', encryptedFullName.base64);
+    prefs.setString('username', encryptedUsername.base64);
+    prefs.setString('password', encryptedPassword.base64);
+    prefs.setString('key', key.base64);
+    prefs.setString('iv', iv.base64);
 
     // Buat Navigasi ke SignInScreen
     Navigator.pushReplacementNamed(context, '/signin');
@@ -160,7 +188,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           _obscurePassword ? Icons.visibility_off : Icons.visibility
                         )
                       )
-                    )
+                    ),
+                    obscureText: _obscurePassword,
                   ),
                   SizedBox(height: 20),
                   ElevatedButton(

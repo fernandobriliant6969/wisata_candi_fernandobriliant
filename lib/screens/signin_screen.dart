@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:encrypt/encrypt.dart' as encrypt;
 
 class SignInScreen extends StatefulWidget {
   SignInScreen({super.key});
@@ -24,11 +25,31 @@ class _SignInScreenState extends State<SignInScreen> {
       _errrorTextPassword = '';  
     });
 
+    // Memanggil SharedPreferences dan Mendapatkan data pengguna dari database
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final String savedUsername = prefs.getString('username') ?? '';
-    final String savedPassword = prefs.getString('password') ?? '';
+    final String encryptedUsername = prefs.getString('username') ?? '';
+    final String encryptedPassword = prefs.getString('password') ?? '';
+    final String keyLock = prefs.getString('key') ?? '';
+    final String ivLock = prefs.getString('iv') ?? '';
+
+    final encrypt.Key key = encrypt.Key.fromBase64(keyLock);
+    final iv = encrypt.IV.fromBase64(ivLock);
+
+    final encrypter = encrypt.Encrypter(encrypt.AES(key));
+    
+    final decryptedUsername = encrypter.decrypt64(encryptedUsername, iv: iv);
+    final decryptedPassword = encrypter.decrypt64(encryptedPassword, iv: iv);
+
     final String enteredUsername = _usernameController.text;
     final String enteredPassword = _passwordControler.text;
+
+    if(enteredUsername.isEmpty && enteredPassword.isEmpty){
+      setState(() {
+        _errorTextUsername = 'Username harus di isi.';
+        _errrorTextPassword = 'Password harus di isi.';
+      });
+      return;
+    }
 
     if(enteredUsername.isEmpty){
       setState(() {
@@ -58,7 +79,7 @@ class _SignInScreenState extends State<SignInScreen> {
       return;
     }
 
-    if(savedUsername.isEmpty || savedPassword.isEmpty){
+    if(decryptedUsername.isEmpty || decryptedPassword.isEmpty){
       setState(() {
         _errorTextUsername = 'Username atau password salah';
         _errrorTextPassword = 'Username atau password salah';
@@ -66,7 +87,7 @@ class _SignInScreenState extends State<SignInScreen> {
       return;
     }
 
-    if(enteredUsername == savedUsername && enteredPassword == savedPassword){
+    if(enteredUsername == decryptedUsername && enteredPassword == decryptedPassword){
       setState(() {
         _errorTextUsername = '';
         _errrorTextPassword = '';
@@ -96,7 +117,7 @@ class _SignInScreenState extends State<SignInScreen> {
     return Scaffold(
       // TODO 2. Pasang AppBar
       appBar: AppBar(
-        title: Text('Sign In')
+        title: const Text('Sign In')
       ),
       // TODO 3. Pasang body
       body: Center(

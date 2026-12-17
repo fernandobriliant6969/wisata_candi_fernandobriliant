@@ -1,6 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wisata_candi/widgets/profile_info_item.dart';
+import 'package:wisata_candi/widgets/edit_fullname_dialog.dart';
+import 'package:encrypt/encrypt.dart' as encrypt;
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -11,41 +16,121 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   // TODO 1. Deklarasikan Variable Yang Dibutuhkan
-  bool _isLoading = true;
   bool isSignedIn = false;
   String fullName = '';
   String userName = '';
   int favoriteCandiCount = 0;
   late Color iconColor;
-  
+
+  String _imageFile = '';
+  final picker = ImagePicker();
+
   @override
   void initState() {
     super.initState();
-    
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkLoginStatus();
-    });
+    _checkSignInStatus();
+    _getDataUser();
   }
 
-  void _checkLoginStatus() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    bool _isSignedIn = prefs.getBool('isSignedIn') ?? false;
+  Future<void> _getImage(ImageSource source) async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    final pickedFile = await picker.pickImage(source: source);
 
-    if (!mounted) return;
-    
+    if(pickedFile != null){
+      final file = File(pickedFile.path);
+
+      final pathFile = '${file.parent.path}/profile_image_path.jpg';
+      final imageFile = await file.copy(pathFile);
+
+      prefs.setString('imagePath', imageFile.path);
+
+      if(!mounted) return;
+
+      setState(() {
+        _imageFile = imageFile.path;
+      });
+    }
+  }
+
+  void _showPicker() {
+    showModalBottomSheet(
+      context: context, 
+      builder: (BuildContext context){
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text('Image Source',
+              style: TextStyle(
+                fontWeight: FontWeight.bold
+              )),
+            ),
+            ListTile(
+              leading: Icon(Icons.photo_library),
+              title: Text('Gallery'),
+              onTap: () {
+                Navigator.of(context).pop();
+                _getImage(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.photo_camera),
+              title: Text('Camera'),
+              onTap: () {
+                Navigator.of(context).pop();
+                _getImage(ImageSource.camera);
+              },
+            )
+          ],
+        );
+      }
+    );
+  }
+  
+  // Memeriksa status sign in
+  Future<void> _checkSignInStatus() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    bool signedIn = prefs.getBool('isSignedIn') ?? false;
     setState(() {
-      isSignedIn = _isSignedIn;
-      _isLoading = false; 
+      isSignedIn = signedIn;
     });
 
-    if(isSignedIn == false){
-      Navigator.pushReplacementNamed(context, '/signin');
-    } else {
+  }
+
+  Future<void> _getDataUser() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    if(isSignedIn){
+      final keyLock = prefs.getString('key') ?? '';
+      final ivLock = prefs.getString('iv') ?? '';
+
+      final encrypt.Key key = encrypt.Key.fromBase64(keyLock);
+      final iv = encrypt.IV.fromBase64(ivLock);
+      final encrypter = encrypt.Encrypter(encrypt.AES(key));
+
+      String encryptedFullName = prefs.getString('fullname') ?? '';
+      String encryptedUsername = prefs.getString('username') ?? '';
+    
+      String decryptedFullName = encrypter.decrypt64(encryptedFullName, iv: iv);
+      String decryptedUserName = encrypter.decrypt64(encryptedUsername, iv: iv);
+
+      String imagePath = prefs.getString('imagePath') ?? '';
+
+      final Set<String> keys = prefs.getKeys();
+      int favoriteCount = 0;
+
+      for(String key in keys){
+        if(key.startsWith('favorite_')){
+          if(prefs.getBool(key) == true){
+            favoriteCount++;
+          }
+        }
+      }
+
       setState(() {
-        fullName = prefs.getString('fullname') ?? 'Null';
-        userName = prefs.getString('username') ?? '';
-        favoriteCandiCount = 0;
-        _isLoading = false;
+        fullName = decryptedFullName;
+        userName = decryptedUserName;
+        favoriteCandiCount = favoriteCount;
+        _imageFile = imagePath;
       });
     }
   }
@@ -65,20 +150,51 @@ class _ProfileScreenState extends State<ProfileScreen> {
       isSignedIn = false;
       fullName = '';
       userName = '';
+      _imageFile = '';
     });
 
     Navigator.pushNamed(context, '/signin');
   }
 
+  Future<void> editFullName() async {
+    // Tampilkan dialog edit nama
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return EditFullNameDialog(initialName: fullName);
+      },
+    );
+
+    // Validasi hasil dialog
+    if (!mounted || newName == null || newName.isEmpty) {
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+
+    final keyLock = prefs.getString('key') ?? '';
+    final ivLock = prefs.getString('iv') ?? '';
+
+    final encrypt.Key key = encrypt.Key.fromBase64(keyLock);
+    final iv = encrypt.IV.fromBase64(ivLock);
+
+    final encrypter = encrypt.Encrypter(encrypt.AES(key));
+
+    final encryptedNewFullName = encrypter.encrypt(newName, iv: iv);
+
+    await prefs.setString('fullname', encryptedNewFullName.base64);
+
+    if (!mounted) return;
+
+    // Perbarui tampilan
+    setState(() {
+      fullName = newName;
+    });
+
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
-    }
     return Scaffold(
       body: Stack(
         children: [
@@ -104,13 +220,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           child: CircleAvatar(
                             radius: 50,
-                            backgroundImage: AssetImage('images/profile.jpg')
+                            backgroundImage: _imageFile.isNotEmpty ? FileImage(File(_imageFile)) : AssetImage('images/placeholder_image.png')
                           )
                         ),
                         if(isSignedIn)
-                          IconButton(
-                            onPressed: () {},
-                            icon: Icon(Icons.camera_alt, color: Colors.deepPurple[50])
+                          InkWell(
+                            child: Icon(Icons.camera_alt, color: Colors.deepPurple),
+                            onTap: _showPicker,
                           )
                       ]
                     ),
@@ -138,9 +254,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   label: 'Nama', 
                   value: fullName, 
                   showEditIcon: isSignedIn,
-                  onEditPressed: () {
-                    debugPrint("Hayo Ngapain");
-                  },
+                  onEditPressed: editFullName,
                   iconColor: Colors.blue
                 ),
 
